@@ -1,0 +1,40 @@
+# Palette, favorites, and settings
+
+## The palette
+
+Open the paint roller's color window: the "Preset Colors" header row is
+replaced by tabs — the untouched vanilla colors, **Favorites**, then one
+tab per library category. Click a swatch and the equipped roller paints
+that texture; right-click a painted block with the roller to copy its
+material (works for vanilla colors too). The palette remembers your tab
+and scroll position, and jumps to the selected material's tab when the
+selection changed since the last open. The selected texture's cell wears
+a highlighted border.
+
+Each swatch has a star: starred textures appear in the Favorites tab, in
+the order you starred them.
+
+## Mod settings (main menu)
+
+Mods -> Settings -> Texture Roller:
+
+- **Parallax depth** — the simulated surface relief (grooves, plates,
+  bricks). It costs GPU time near textured builds. `Full` is the default;
+  `Near` halves the effect distance for weaker GPUs; `Off` disables it.
+  Applies on the next world load.
+
+The game's own **texture resolution** setting applies to rolled textures
+exactly as it does to vanilla ones — lowering it halves their VRAM cost.
+
+## Files (hand-editable, applied on next palette open / launch)
+
+All live next to the Library folder (see building-a-library.md for the
+path):
+
+- `Library/favorites.txt` — one texture name per line, starred order.
+- `Library/roll-codes.txt` — texture -> paint color registry. Codes are
+  permanent; only edit to migrate a rename (keep the code, change the
+  name).
+- `palette-ui.ini` — every layout number in the palette (cell sizes,
+  columns, spacing). Edits apply the next time the color window opens, no
+  relaunch needed.

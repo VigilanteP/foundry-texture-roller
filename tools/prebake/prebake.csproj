@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>prebake</AssemblyName>
+    <RootNamespace>TextureRoller.Prebake</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the runtime's own scanner and manifest code, compiled verbatim:
+         both files are Unity-free by design so the generator can never
+         drift from what the game will read -->
+    <Compile Include="../../src/Library.cs" />
+    <Compile Include="../../src/Manifest.cs" />
+  </ItemGroup>
+</Project>

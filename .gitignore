@@ -1,0 +1,7 @@
+cache~/
+Library~/
+Library-benched~/
+bin/
+obj/
+out/
+*.pdb
