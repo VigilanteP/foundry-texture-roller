@@ -41,20 +41,44 @@ PAINT_SHADER = "Custom/DefaultFoundryShader"
 DARK_MASKLESS_MATERIALS = {"Base_bldg_set_truss_black_mat"}
 
 
-def mode_for(part):
+# shapes whose paintable parts are FORCED to full paint mode, ignoring
+# their tint mask: railings carry a mask that locks the bright accent bars
+# (yellow) unpaintable in vanilla, but our stand-in owns the whole mesh, so
+# painting through the mask textures the accent too — the point of rolling
+# them (no more clashing yellow). The accent is paint-shader geometry (a
+# masked region on straights, a separate orange_* part on slopes), so it is
+# captured either way.
+FORCE_PAINT_PREFIXES = ("_base_railings",)
+
+
+def mode_for(part, force_paint=False):
     if part["shader"] != PAINT_SHADER:
         return None                      # glass etc: omit entirely
+    if force_paint:
+        return "paint"
     if part["tintMask"]:
         return "mask"
     return "atlas" if part["material"] in DARK_MASKLESS_MATERIALS else "paint"
 
 
+# Shaders whose parts LIVE ON the rolled instanced visual rather than a
+# separate always-on one: omitting them (as we do glass, which the game
+# draws separately) makes them VANISH when a shape is rolled. Any shape
+# containing one is skipped entirely — rolling it would delete that part.
+# Verified in-game: FoundryVegetation leaves on the office plant vanished;
+# glass (FoundryGlass) and Standard (statue body) both persisted.
+VANISHING_SHADERS = {"Custom/FoundryVegetation"}
+
+
 def process(ident, parts, out_path):
+    if any(p["shader"] in VANISHING_SHADERS for p in parts):
+        return None
+    force_paint = ident.startswith(FORCE_PAINT_PREFIXES)
     verts, uvs, norms = [], [], []
     groups = []          # (tag, [face lines with global indices])
     paintable = False
     for part in parts:
-        mode = mode_for(part)
+        mode = mode_for(part, force_paint)
         if mode is None:
             continue
         if mode != "atlas":

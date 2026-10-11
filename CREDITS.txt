@@ -232,3 +232,13 @@ handpainted-tileable-wall [CC0, VERIFIED 2026-08-28] by Gabottles
   (Tileable Wall 1; contrast/outlier rework by us)
 (Handpaintedwall1 2, Ruin Wall 03: packs already credited above.)
 Tile1015 rebuilt as a periodic cell from its own content (2026-08-26).
+
+## cozy building expansion round (2026-09-04)
+hand-painted-stone-wall [CC-BY 4.0] by The Nerd Sherpa
+  (Cottage Stone A/B) https://opengameart.org/content/hand-painted-stone-wall
+hand-painted-stone-texture [OGA-BY 3.0] by Chloe Wolfe (KIIRA)
+  (Painted Stone) https://opengameart.org/content/hand-painted-stone-texture
+simple-stylized-seamless-rock-or-stone-texture [CC0] by Feraly
+  (Toon Rock) https://opengameart.org/content/simple-stylized-seamless-rock-or-stone-texture
+Plaster/Concrete color variants: recolored from ambientCG Plaster 001 /
+  Concrete 016 (CC0, already credited) via tools/recolor.py

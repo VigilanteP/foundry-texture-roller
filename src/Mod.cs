@@ -48,6 +48,7 @@ namespace TextureRoller
             Roller.Reset();
             Tracker.Reset();
             Shapes.Invalidate();
+            MaskConfig.Load();   // re-read mask.ini so edits apply on save reload, no relaunch
             Palette.Teardown();
         }
 

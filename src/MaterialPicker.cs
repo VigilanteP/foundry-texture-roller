@@ -19,45 +19,13 @@ namespace TextureRoller
             this.tracker = tracker;
         }
 
-        // range: FarPainter's user-set paintRange when that mod is present
-        // (so both tools stretch together — a far-painting player must not
-        // be short-leashed on copy), else a 15m base: vanilla paint's 6m
-        // is the thing FarPainter exists to fix, and vanilla Copy Target
-        // reaches noticeably farther than paint does
-        object fpSetting;             // FarPainter's ModSetting<float> instance
-        MemberInfo fpValueMember;     // its .value (property or field)
-        bool fpProbed;
-
-        float Range()
-        {
-            if (!fpProbed)
-            {
-                fpProbed = true;
-                try
-                {
-                    Type cfg = AccessTools.TypeByName("FarPainter.Config");
-                    FieldInfo f = cfg != null ? cfg.GetField("paintRange") : null;
-                    fpSetting = f != null ? f.GetValue(null) : null;
-                    if (fpSetting != null)
-                    {
-                        Type t = fpSetting.GetType();
-                        fpValueMember = (MemberInfo)t.GetProperty("value") ?? t.GetField("value");
-                        if (fpValueMember != null)
-                            Debug.Log("[TextureRoller] material picker range follows FarPainter paintRange");
-                    }
-                }
-                catch (Exception) { fpSetting = null; }
-            }
-            try
-            {
-                var property = fpValueMember as PropertyInfo;
-                if (property != null) return (float)property.GetValue(fpSetting, null);
-                var field = fpValueMember as FieldInfo;
-                if (field != null) return (float)field.GetValue(fpSetting);
-            }
-            catch (Exception) { }
-            return 15f;
-        }
+        // range: FarPainter's user-set paintRange when that mod is present (so
+        // both tools stretch together — a far-painting player must not be
+        // short-leashed on copy), else a 15m base: vanilla paint's 6m is the
+        // thing FarPainter exists to fix, and vanilla Copy Target reaches
+        // noticeably farther than paint does. Shared with the floodfill seed
+        // via PaintReach so the FarPainter integration lives in one place.
+        float Range() => PaintReach.Range(15f);
 
         public void OnUpdate(ColorToolHH tool)
         {
@@ -94,7 +62,8 @@ namespace TextureRoller
                         GameRoot.getHotkeyStringFromAction("Alternate Action"),
                         GameRoot.getHotkeyStringFromAction("Modifier 2"),
                         GameRoot.getHotkeyStringFromAction("Action"))
-                    + "\nX to copy target material.");
+                    + "\nX to copy target material."
+                    + "\n" + FloodFill.Hint());
 
                 if (Input.GetKeyDown(KeyCode.X))
                 {

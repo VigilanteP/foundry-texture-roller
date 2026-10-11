@@ -23,8 +23,9 @@ Mods -> Settings -> Texture Roller:
   `Near` halves the effect distance for weaker GPUs; `Off` disables it.
   Applies on the next world load.
 
-The game's own **texture resolution** setting applies to rolled textures
-exactly as it does to vanilla ones — lowering it halves their VRAM cost.
+The game's own **texture resolution** setting scales vanilla textures; how
+far it also scales rolled textures is not something the mod controls, so
+lower it for the general graphics effect, not as a Texture-Roller knob.
 
 ## Files (hand-editable, applied on next palette open / launch)
 

@@ -36,13 +36,28 @@ grep '^\[' "$DIR/cache~/manifest.staged.ini" | tr -d '[]' | while read -r slug; 
 done
 mv "$DIR/cache~/manifest.staged.ini" "$OUT/bake/manifest.ini"
 cp "$DIR/palette-ui.ini" "$OUT/"
+cp "$DIR/mask.ini" "$OUT/"            # per-family tint-mask template (Paths.MaskIniTemplate)
 cp "$DIR/Library~/CREDITS.txt" "$OUT/"
+cp "$DIR/README.md" "$OUT/"
+mkdir -p "$OUT/docs/guide"
+cp "$DIR"/docs/guide/*.md "$OUT/docs/guide/"
+# Workshop listing image: repo-root thumbnail.png. Listed in modInfo only
+# when present, so a missing image is a loud note here rather than a dead
+# reference the uploader trips over.
+THUMB=""
+if [ -f "$DIR/thumbnail.png" ]; then
+    cp "$DIR/thumbnail.png" "$OUT/"
+    THUMB='  "thumbnail": "thumbnail.png",'
+else
+    echo "== NOTE: no thumbnail.png at repo root; shipping without a listing image"
+fi
 cat > "$OUT/modInfo.json" <<JSON
 {
   "identifier": "peter.textureroller",
   "displayName": "Texture Roller",
   "description": "Roll textures onto your builds like paint.",
   "modType": "Both",
+$THUMB
   "assetBundles": ["peter.textureroller_bundle"],
   "assemblies": ["BCnEncoder.dll", "TextureRoller.dll"],
   "dependsOn": []

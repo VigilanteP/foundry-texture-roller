@@ -137,7 +137,7 @@ namespace TextureRoller
                 foreach (KeyValuePair<int, RollCodes.Entry> kv in codes.Entries)
                     sb.Append(kv.Value.slug).Append(" = ").Append(RollCodes.HexFor(kv.Key)).Append("\n");
                 WriteGuard.WriteAllText(registryPath, sb.ToString());
-                Debug.Log("[TextureRoller] registry updated: " + codes.Count + " codes -> Library~/roll-codes.txt");
+                Debug.Log("[TextureRoller] registry updated: " + codes.Count + " codes -> " + registryPath);
             }
             catch (Exception e) { Debug.LogError("[TextureRoller] registry: " + e); }
         }

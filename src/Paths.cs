@@ -29,6 +29,8 @@ namespace TextureRoller
         public static string MeshDir { get; private set; }
         public static string PaletteIni { get; private set; }
         public static string PaletteIniTemplate { get; private set; }  // packaged seed source (may be null)
+        public static string MaskIni { get; private set; }
+        public static string MaskIniTemplate { get; private set; }     // packaged seed source (may be null)
         public static string VectorsDll { get; private set; }
 
         static bool resolved;
@@ -41,6 +43,22 @@ namespace TextureRoller
             string modRoot = null;
             C3.ModKit.Mod gameMod;   // our own Mod class shadows the ModKit type
             if (ModManager.tryGetMod(MOD_ID, out gameMod)) modRoot = gameMod.sourceFolder;
+            // sourceFolder can be RELATIVE (the game reports "Mods\..."):
+            // resolve it against the working dir, and if that doesn't land
+            // on a real directory, fall back to where our own assembly
+            // actually sits — the only anchor that is always the install
+            // folder regardless of the launcher's cwd.
+            try
+            {
+                if (modRoot != null) modRoot = Path.GetFullPath(modRoot);
+                if (modRoot == null || !Directory.Exists(modRoot))
+                {
+                    string asmDir = Path.GetDirectoryName(
+                        System.Reflection.Assembly.GetExecutingAssembly().Location);
+                    if (!string.IsNullOrEmpty(asmDir)) modRoot = asmDir;
+                }
+            }
+            catch { }
 
             // force-packaged.txt in the mod folder overrides dev detection:
             // the packaged code paths are testable on the dev machine
@@ -53,6 +71,7 @@ namespace TextureRoller
                 CacheDir = Path.Combine(DEV_ROOT, "cache~");
                 MeshDir = Path.Combine(DEV_ROOT, "meshes");
                 PaletteIni = Path.Combine(DEV_ROOT, "palette-ui.ini");
+                MaskIni = Path.Combine(DEV_ROOT, "mask.ini");
             }
             else
             {
@@ -60,10 +79,12 @@ namespace TextureRoller
                 LibDir = Path.Combine(userRoot, "Library");
                 CacheDir = Path.Combine(userRoot, "cache");
                 PaletteIni = Path.Combine(userRoot, "palette-ui.ini");
+                MaskIni = Path.Combine(userRoot, "mask.ini");
                 if (modRoot != null)
                 {
                     MeshDir = Path.Combine(modRoot, "meshes");
                     PaletteIniTemplate = Path.Combine(modRoot, "palette-ui.ini");
+                    MaskIniTemplate = Path.Combine(modRoot, "mask.ini");
                     string bake = Path.Combine(modRoot, "bake");
                     string manifest = Path.Combine(bake, Manifest.FILE);
                     if (File.Exists(manifest))

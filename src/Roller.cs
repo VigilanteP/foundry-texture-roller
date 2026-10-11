@@ -82,7 +82,7 @@ namespace TextureRoller
             // non-decor never rolls and neons swallow texture codes entirely
             // (docs/dives/22). Unknown identifiers fall through to the shape gate.
             string ident;
-            if (tracker.TryGetIdent(key, out ident) && !ident.StartsWith("_base_decor"))
+            if (tracker.TryGetIdent(key, out ident) && !Shapes.IsRollableShape(ident))
                 return !(valid && ident.StartsWith("_base_neon"));
             Shapes.ShapeInfo shape = null;
             if (valid)

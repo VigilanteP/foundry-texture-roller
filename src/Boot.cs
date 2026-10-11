@@ -60,6 +60,10 @@ namespace TextureRoller
             WriteGuard.DeclareRoot(Materials.CACHE_DIR);
             WriteGuard.DeclareRoot(Materials.LIB_DIR);
             WriteGuard.DeclareRoot(PaletteUI.INI);
+            WriteGuard.DeclareRoot(Paths.MaskIni);
+
+            // per-family tint-mask config (mask.ini); self-seeds on first run
+            MaskConfig.Load();
 
             // First-run seeds (packaged layout only): the user library dir
             // with a pointer to the guide, and the palette-ui template so
@@ -88,6 +92,8 @@ namespace TextureRoller
             Mod.Instance = new Mod(codes);
             Mod.Instance.ApplyParallaxSetting();
             MaterialPickerBadge.Register();
+            CameraFix.Install();   // opt-in fly-camera culling fix (Settings.cameraFix)
+            FloodFill.Install();   // Ctrl+roll paint-bucket flood (initial test)
         }
     }
 

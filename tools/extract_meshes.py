@@ -21,12 +21,20 @@ import glob as _glob
 import re as _re
 TEMPL = "/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/StreamingAssets/Templates/BuildableObjectTemplate"
 SHAPES = {}
-for _f in sorted(_glob.glob(os.path.join(TEMPL, "_base_decor_*.yaml"))):
-    _ident = os.path.basename(_f)[:-5]
-    _m = _re.search(r"prefabOnDisk: \S+/([^/|]+)\.prefab", open(_f).read())
-    if _m:
-        SHAPES[_ident] = _m.group(1)
-print(f"enumerated {len(SHAPES)} decor shapes")
+# paintable buildable shapes with prepared meshes: the decor family plus
+# the stairs family (_base_stairs_* and _base_walkway_stairs) — both are
+# paintable and share the same visualSM/setColor plumbing. Any new
+# prefix added here must also be added to the runtime rollable-shape
+# gate (Shapes.IsRollableShape).
+_PATTERNS = ["_base_decor_*.yaml", "_base_stairs_*.yaml", "_base_walkway_stairs.yaml",
+             "_base_office_decor_*.yaml", "_base_railings_*.yaml"]
+for _pat in _PATTERNS:
+    for _f in sorted(_glob.glob(os.path.join(TEMPL, _pat))):
+        _ident = os.path.basename(_f)[:-5]
+        _m = _re.search(r"prefabOnDisk: \S+/([^/|]+)\.prefab", open(_f).read())
+        if _m:
+            SHAPES[_ident] = _m.group(1)
+print(f"enumerated {len(SHAPES)} paintable shapes")
 
 def component_objs(go):
     for comp in go.m_Component:

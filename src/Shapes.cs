@@ -85,7 +85,7 @@ namespace TextureRoller
                         int.TryParse(tag.Substring(h + 1), out slot);
                         tag = tag.Substring(0, h);
                     }
-                    if (mode == "paint")
+                    if (mode == "paint" || Shapes.MaskDisabled(ident))
                     {
                         resolved[i] = new Part { composite = false };
                         continue;
@@ -145,26 +145,64 @@ namespace TextureRoller
             {
                 BuildableObjectTemplate bot = kv.Value;
                 if (bot == null || bot.visualSM == null || bot.identifier == null) continue;
-                if (!bot.identifier.StartsWith("_base_decor")) continue;
+                if (!IsRollableShape(bot.identifier)) continue;
                 string p = Path.Combine(Meshes.MESH_DIR, bot.identifier + ".obj");
                 if (!File.Exists(p)) continue;
                 // mesh parsed lazily on this shape's first roll — parsing all
                 // ~70 (some huge post-subdivision) caused a first-paint hitch
                 map[bot.visualSM] = new ShapeInfo { path = p, ident = bot.identifier, prefab = bot.prefabOnDisk };
             }
-            Debug.Log("[TextureRoller] shape map: " + map.Count + " rollable decor shapes");
-            // diagnostic: a non-decor template sharing a visualSM with a
-            // mapped decor shape would roll into that shape when painted —
+            Debug.Log("[TextureRoller] shape map: " + map.Count + " rollable shapes");
+            // diagnostic: a non-rollable template sharing a visualSM with a
+            // mapped shape would roll into that shape when painted —
             // log any collision so the identifier gate's coverage is visible
             foreach (KeyValuePair<ulong, BuildableObjectTemplate> kv in ItemTemplateManager.getAllBuildableObjectTemplates())
             {
                 BuildableObjectTemplate bot = kv.Value;
                 if (bot == null || bot.visualSM == null || bot.identifier == null) continue;
-                if (bot.identifier.StartsWith("_base_decor")) continue;
+                if (IsRollableShape(bot.identifier)) continue;
                 ShapeInfo hit;
                 if (map.TryGetValue(bot.visualSM, out hit))
                     Debug.LogWarning("[TextureRoller] visualSM COLLISION: " + bot.identifier + " shares " + hit.ident);
             }
+
+            // diagnostic (plaque hunt): rollable templates that did NOT make it
+            // into the map, with the reason. A rollable shape that paints into
+            // murk instead of texturing is almost always unmapped right here
+            // (null visualSM at build time, or no baked mesh at MESH_DIR).
+            foreach (KeyValuePair<ulong, BuildableObjectTemplate> kv in ItemTemplateManager.getAllBuildableObjectTemplates())
+            {
+                BuildableObjectTemplate bot = kv.Value;
+                if (bot == null || bot.identifier == null || !IsRollableShape(bot.identifier)) continue;
+                if (bot.visualSM != null && map.ContainsKey(bot.visualSM)) continue;
+                string reason = bot.visualSM == null ? "null visualSM"
+                    : !File.Exists(Path.Combine(Meshes.MESH_DIR, bot.identifier + ".obj")) ? "no mesh file"
+                    : "not mapped (unexpected)";
+                Debug.LogWarning("[TextureRoller] rollable but UNMAPPED: " + bot.identifier + " (" + reason + ")");
+            }
         }
+
+        // Buildable shape families the mod rolls: decor, stairs, and the
+        // office-decor furniture set. All are paintable and share the
+        // setColor/visualSM plumbing; a mesh must also exist (checked at
+        // map build) for a shape to actually roll. Keep in sync with
+        // tools/extract_meshes.py's _PATTERNS.
+        public static bool IsRollableShape(string ident) =>
+            ident != null &&
+            (ident.StartsWith("_base_decor")
+             || ident.StartsWith("_base_stairs")
+             || ident.StartsWith("_base_office_decor")
+             || ident.StartsWith("_base_railings"));
+
+        // The tint mask composites our paint against the vanilla atlas — a
+        // system built to preserve MEANINGFUL detail: window glass/frames, wall
+        // panel lines, support-beam gloss, truss lattice, pillar/chimney/ac trim.
+        // On the plain SOLID building blocks there's no such detail to keep; the
+        // mask only bleeds generic vanilla scratch/scrape wear into our texture
+        // and clashes (worst on slopes). WHICH families are full-painted is now
+        // data, not code: MaskConfig reads mask.ini (per-family true/false), so
+        // the undecided ones can be flipped without a rebuild. Default: only the
+        // solid base blocks on. See MaskConfig for the family list and defaults.
+        public static bool MaskDisabled(string ident) => MaskConfig.Disabled(ident);
     }
 }

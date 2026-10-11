@@ -47,7 +47,14 @@ def main():
         base = f[:-len('_Color.png')]
         normal_path = os.path.join(root, base + '_NormalGL.png')
         disp_path = os.path.join(root, base + '_Displacement.png')
-        if os.path.exists(normal_path) and os.path.exists(disp_path):
+        # fill only what is MISSING — never overwrite an authored map. A
+        # pack that ships a real normal but no displacement must keep its
+        # normal (the all-or-nothing skip used to clobber it). Also honour
+        # a real normal under the plain _Normal name.
+        want_normal = not (os.path.exists(normal_path)
+                           or os.path.exists(os.path.join(root, base + '_Normal.png')))
+        want_disp = not os.path.exists(disp_path)
+        if not want_normal and not want_disp:
             continue
         img = np.array(Image.open(os.path.join(root, f)).convert('RGB')).astype(np.float64)
         lum = (0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]) / 255.0
@@ -73,10 +80,15 @@ def main():
             (nz / length * 0.5 + 0.5) * 255,
         ], axis=-1).astype(np.uint8)
 
-        Image.fromarray(normal).save(normal_path)
-        Image.fromarray((height * 255).astype(np.uint8)).convert('L').save(disp_path)
+        wrote = []
+        if want_normal:
+            Image.fromarray(normal).save(normal_path)
+            wrote.append('normal')
+        if want_disp:
+            Image.fromarray((height * 255).astype(np.uint8)).convert('L').save(disp_path)
+            wrote.append('displacement')
         made += 1
-        print(f'{base}: normal + displacement')
+        print(f'{base}: ' + ' + '.join(wrote))
     print(f'derived {made} map pairs')
 
 

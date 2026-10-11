@@ -27,7 +27,7 @@ FOUNDRY's `TextureStreamingProcessor` implements a per-template distance policy 
 
 ## Diagnostics
 
-- `globalTextureMipmapLimit` (logged at registration): a nonzero value means the game's texture-quality setting is silently **halving every runtime texture** — the first thing to check when textures look blurrier than their pixels. Logged alongside `anisotropicFiltering`.
+- `globalTextureMipmapLimit` (logged at registration): a nonzero value means *something* has raised Unity's global mipmap limit, which drops the top mip of every runtime texture — worth checking when textures look blurrier than their pixels. Note it is NOT how the game's own texture-resolution setting scales vanilla textures: that setting leaves this at 0 (measured Half and Full both read 0), so it drives some other path that the mod does not observe. Logged alongside `anisotropicFiltering`.
 - `PaletteUI.LogStreamingMipLevels`: dumps live streaming state per texture plus the current budget — the instrument that closed the blur trilogy.
 - The blur trilogy's three distinct causes, for pattern-matching future reports: budget starvation (fixed by compression), uncounted runtime composites (fixed by NoteRuntimeTexture), and vanilla's own native density (237 px/m measured vs the library's 512 — not a bug; the mod out-dressing the game).
 
