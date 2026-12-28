@@ -7,12 +7,21 @@
 # the library before anything is copied.
 set -e
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
-MANAGED="/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/Managed"
+# MANAGED=<dir> overrides which game version to compile against
+MANAGED="${MANAGED:-/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/Managed}"
 STAGING="/home/peter/projects/foundry/out/troller-staging/peter.textureroller"
 OUT="/home/peter/projects/foundry/out/release/textureroller"
 
 echo "== build assembly"
 dotnet build "$DIR/src/TextureRoller.csproj" -c Release -p:FoundryManaged="$MANAGED" -v quiet -nologo
+
+# the built DLL must load on the installed game AND on the kept copy of the
+# stable release, when there is one; compiling alone does not prove that
+echo "== check references against each game version"
+INSTALLED="/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/Managed"
+STABLE="/home/peter/projects/foundry/out/game-stable-2026-12/Managed"
+[ -d "$STABLE" ] || STABLE=""
+dotnet run --project "$DIR/tools/check-refs" -- "$DIR/src/bin/Release/TextureRoller.dll" "$INSTALLED" ${STABLE:+"$STABLE"}
 
 echo "== generate + verify manifest"
 dotnet run --project "$DIR/tools/prebake" -- "$DIR/Library~" "$DIR/cache~" "$DIR/cache~/manifest.staged.ini"
@@ -27,6 +36,9 @@ for f in peter.textureroller_bundle peter.textureroller_bundle.abdb peter.textur
     cp "$STAGING/$f" "$OUT/"
 done
 cp "$DIR"/meshes/*.obj "$OUT/meshes/"
+# wear-free tint masks (tools/clean_masks.py); Shapes prefers them over vanilla
+mkdir -p "$OUT/meshes/masks"
+cp "$DIR"/meshes/masks/*.png "$OUT/meshes/masks/"
 # manifest slugs only — the cache accumulates bakes for dropped textures
 # and those must not ship. Missing companions are fine (not every texture
 # has every map; prebake already verified the mandatory albedo).

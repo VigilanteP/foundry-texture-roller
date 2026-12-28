@@ -91,9 +91,18 @@ namespace TextureRoller
             Materials.RegisterLibrary(donor, codes);
             Mod.Instance = new Mod(codes);
             Mod.Instance.ApplyParallaxSetting();
-            MaterialPickerBadge.Register();
-            CameraFix.Install();   // opt-in fly-camera culling fix (Settings.cameraFix)
-            FloodFill.Install();   // Ctrl+roll paint-bucket flood (initial test)
+            // Each optional feature stands alone: a game update that breaks one
+            // must not take the others down with it. The try has to sit out here
+            // because a missing field throws before the callee's own try starts.
+            TryInstall("copy-material badge", () => MaterialPickerBadge.Register());
+            TryInstall("fly-camera fix", () => CameraFix.Install());   // opt-in (Settings.cameraFix)
+            TryInstall("flood fill", () => FloodFill.Install());
+        }
+
+        static void TryInstall(string feature, Action install)
+        {
+            try { install(); }
+            catch (Exception e) { Debug.LogError("[TextureRoller] " + feature + " unavailable: " + e); }
         }
     }
 

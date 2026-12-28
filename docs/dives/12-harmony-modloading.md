@@ -34,7 +34,7 @@ Timing is the classic modding hazard: register too early and the game's managers
 
 One wrinkle inside: the gather's own `AssetManager.initialize()` is what ingests mod *bundle* assets into the pool (vanilla assets were ingested earlier, at the preload), and our prefix runs before it — so `Register` calls `initialize()` itself first (it's idempotent; the gather's call is a harmless repeat) or the donor lookup would come up empty.
 
-Boot order within `Register`: numerics-assembly insurance (dive 11) → donor gather → loud-fail donor check → WriteGuard root declarations (before anything writes) → library registration → **publish `Mod.Instance` last** → picker badge. Publishing the instance is the commit point; everything before it can fail without side effects beyond a log line.
+Boot order within `Register`: numerics-assembly insurance (dive 11) → donor gather → loud-fail donor check → WriteGuard root declarations (before anything writes) → library registration → **publish `Mod.Instance`** → optional features (picker badge, camera fix, flood fill), each in its own try. Publishing the instance is the commit point; everything before it can fail without side effects beyond a log line.
 
 ## The patch inventory
 
@@ -43,14 +43,20 @@ Boot order within `Register`: numerics-assembly insurance (dive 11) → donor ga
 | `TextureStreamingProcessor.OnAddedToManager` | prefix | THE registration trigger (self-ordering boot) |
 | `BuildableObjectProxy.setColor` | bool prefix | the roll seam: swallow tint or pass through |
 | `StreamingBuildingProxySystem.StreamIn` | prefix | record entity→key→identifier for the tracker |
-| `StreamingBuildingProxySystem.StreamOut` | prefix | forget tracking, destroy the stand-in (fires on visibility loss AND demolition) |
+| `StreamingBuildingProxySystem.StreamOut` | prefix | forget tracking, take the block out of its batch (fires on visibility loss AND demolition) |
+| `ColorManager.updateColor` | bool prefix | the roll seam for plaque and nameplate (GoRoller) |
+| `GameRoot.LateUpdate` | postfix | draw the rolled batches (RollBatcher) |
 | `GameRoot.Awake` | postfix | world-scoped state reset (load side) |
 | `GameRoot.OnDestroy` | prefix | world-scoped state reset (teardown side) |
 | `ColorToolHH.updateSelectedColorTint` | patch | brush-preview composite on the roller head |
-| `ColorToolHH._updateBehavoir` | patch | material picker (X = copy target material) |
+| `ColorToolHH._updateBehavoir` | postfix | material picker (X = copy target material) |
+| `ColorToolHH._updateBehavoir` | prefix (FloodFill.Install) | Ctrl+click flood fill, Ctrl+Z undo |
+| `CameraFrustumSystem.Handle`, `ShadowFrustum.updateShadowFrustumPlanes` | prefix (CameraFix.Install) | opt-in fly-camera culling fix |
 | `ColorToolFrame.showFrame` | postfix | palette UI build/refresh on frame open |
 
-Both world patches exist so a crashed or skipped teardown can't leak one world's state into the next; `Mod.ResetWorldState` destroys stand-ins, clears tracking, invalidates the shape map (rebuilt lazily from the next world's templates), and tears down palette UI objects. Process-correct state (codes, preview capture, picker probe) survives by design.
+**Game updates.** Compiling against a new game version does not prove the built DLL loads on it: a field changing from int to an enum compiles fine and throws `MissingFieldException` at runtime (experimental_update5, 2026-12). The exception surfaces in the *caller*, before the callee's own try block starts, which is why the optional features are wrapped from outside. `tools/check-refs` checks every reference in the built DLL; names reached by reflection still need checking by hand.
+
+Both world patches exist so a crashed or skipped teardown can't leak one world's state into the next; `Mod.ResetWorldState` destroys the batches, clears tracking, invalidates the shape map (rebuilt lazily from the next world's templates), and tears down palette UI objects. Process-correct state (codes, preview capture, picker probe) survives by design.
 
 ## What the game's loader does with modInfo
 

@@ -105,7 +105,9 @@ namespace TextureRoller
                     hotkey = "X",
                     hotkeyIsRewiredAction = false,
                     isHold = false,
-                    specialValidationId = 0,
+                    // specialValidationId stays at its default (0, no check).
+                    // Don't name it: it is an int on stable and an enum on
+                    // experimental, and one DLL has to load on both.
                 };
                 rollerIt.genericItemActionButtons = ext;
             }

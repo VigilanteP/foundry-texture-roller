@@ -6,16 +6,11 @@ using UnityEngine;
 namespace TextureRoller
 {
     // The roll path: the setColor seam decides swallow-and-render vs vanilla
-    // paint; owns the stand-in GameObjects (docs/dives/17, roll path).
+    // paint. The textured blocks themselves live in RollBatcher, which draws
+    // them instanced; nothing here creates GameObjects (docs/dives/17).
     public class Roller
     {
-        class Vis
-        {
-            public GameObject go;
-            public int code;
-        }
-
-        readonly Dictionary<Vector3Int, Vis> visuals = new Dictionary<Vector3Int, Vis>();
+        readonly RollBatcher batcher = new RollBatcher();
         readonly RollCodes codes;
         readonly Shapes shapes;
         readonly VisualTracker tracker;
@@ -47,21 +42,30 @@ namespace TextureRoller
             else suppressed++;
         }
 
-        public void DestroyVisualByKey(Vector3Int key)
-        {
-            Vis vis;
-            if (visuals.TryGetValue(key, out vis))
-            {
-                if (vis.go != null) UnityEngine.Object.Destroy(vis.go);
-                visuals.Remove(key);
-            }
-        }
+        public void DrawFrame() => batcher.Draw();
 
-        public void Reset()
+        public void DestroyVisualByKey(Vector3Int key) => batcher.Remove(key);
+
+        public void Reset() => batcher.Clear();
+
+        // Dress a GameObject renderer as texture e on shape: one material per
+        // submesh, composite parts get the vanilla atlas/mask/spec through
+        // per-submesh property blocks. GoRoller's path (the plaque and
+        // nameplate); proxy blocks are drawn by RollBatcher.
+        public static void ApplyRoll(MeshRenderer mr, Shapes.ShapeInfo shape, RollCodes.Entry e)
         {
-            foreach (Vis vis in visuals.Values)
-                if (vis.go != null) UnityEngine.Object.Destroy(vis.go);
-            visuals.Clear();
+            // materials.Length must equal subMeshCount (surplus repaints the
+            // last submesh; docs/dives/11)
+            var mats = new Material[shape.parts.Length];
+            for (int i = 0; i < shape.parts.Length; i++)
+                mats[i] = shape.parts[i].composite ? e.MaskedMat : e.mat;
+            // materials FIRST: SetPropertyBlock(block, i) validates i
+            // against the renderer's CURRENT materials array — blocks
+            // assigned before it grows log "index out of range" (which
+            // also arms the game's disable-your-mods boot warning)
+            mr.sharedMaterials = mats;
+            for (int i = 0; i < shape.parts.Length; i++)
+                mr.SetPropertyBlock(shape.BlockFor(i), i);
         }
 
         // proxy = the streaming proxy whose setColor is being called;
@@ -92,58 +96,17 @@ namespace TextureRoller
                     shape.Mesh == null)
                     return true;   // shape not rollable: normal paint applies
             }
-            Vis vis;
-            visuals.TryGetValue(key, out vis);
             if (valid)
             {
                 int code = RollCodes.CodeFrom(red, green, blue);
-                if (vis == null || vis.go == null)
-                {
-                    vis = new Vis { code = -1, go = new GameObject("troller_roll") };
-                    vis.go.transform.position = pos;
-                    vis.go.transform.rotation = Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
-                    vis.go.AddComponent<MeshFilter>().sharedMesh = shape.Mesh;
-                    vis.go.AddComponent<MeshRenderer>();
-                    visuals[key] = vis;
-                }
-                if (vis.code != code)
-                {
-                    MeshRenderer mr = vis.go.GetComponent<MeshRenderer>();
-                    // materials.Length must equal subMeshCount (surplus repaints the last
-                    // submesh). Composite parts share ONE masked material per texture;
-                    // per-part atlas/mask/spec ride per-submesh MPBs (docs/dives/11).
-                    var mats = new Material[shape.parts.Length];
-                    for (int i = 0; i < shape.parts.Length; i++)
-                        mats[i] = shape.parts[i].composite ? e.MaskedMat : e.mat;
-                    // materials FIRST: SetPropertyBlock(block, i) validates i
-                    // against the renderer's CURRENT materials array — blocks
-                    // assigned before it grows log "index out of range" (which
-                    // also arms the game's disable-your-mods boot warning)
-                    mr.sharedMaterials = mats;
-                    for (int i = 0; i < shape.parts.Length; i++)
-                    {
-                        Shapes.ShapeInfo.Part part = shape.parts[i];
-                        if (!part.composite) continue;
-                        var block = new MaterialPropertyBlock();
-                        if (part.atlas != null) block.SetTexture("_AtlasTex", part.atlas);
-                        block.SetTexture("_TintMask", part.mask != null ? part.mask : Materials.BlackTex);
-                        // vanilla spec truth for un-painted dark zones
-                        block.SetFloat("_AtlasSpecOn", part.specMapOn ? 1f : 0f);
-                        if (part.specMap != null) block.SetTexture("_AtlasSpec", part.specMap);
-                        block.SetColor("_AtlasSpecColor", part.specColor);
-                        block.SetVector("_AtlasSpecParams", part.specParams);
-                        mr.SetPropertyBlock(block, i);
-                    }
-                    vis.code = code;
+                Quaternion rotation = Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
+                if (batcher.Set(key, shape, code, e, pos, rotation))
                     LogRoll("rolled " + e.slug + " as " + shape.ident + " @" + pos);
-                }
                 smi.SetIsEnabled(false);
                 return false;
             }
-            if (vis != null)
+            if (batcher.Remove(key))
             {
-                if (vis.go != null) UnityEngine.Object.Destroy(vis.go);
-                visuals.Remove(key);
                 smi.SetIsEnabled(true);
                 LogRoll("unrolled @" + pos);
             }

@@ -3,7 +3,8 @@
 # (no Unity involved), deploy to the game's Mods folder. ~seconds per cycle.
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-MANAGED="/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/Managed"
+# MANAGED=<dir> overrides which game version to compile against
+MANAGED="${MANAGED:-/games/SteamLibrary/steamapps/common/FOUNDRY/foundry_Data/Managed}"
 DEPLOY="/games/SteamLibrary/steamapps/common/FOUNDRY/Mods/textureroller"
 dotnet build "$DIR/src/TextureRoller.csproj" -c Release -p:FoundryManaged="$MANAGED" -v quiet -nologo
 mkdir -p "$DEPLOY"

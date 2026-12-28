@@ -233,8 +233,7 @@ namespace TextureRoller
             bool hasE = mapE != null && texture.settings.emissive > 0f;
             Material mat = new Material(donor);
             mat.name = "troller_" + texture.slug + "_mat";
-            // instancing wins post tint-mask (~1k-vert shared-material meshes);
-            // composite submeshes carry MPBs and won't batch — acceptable minority
+            // required by RollBatcher's instanced draws (docs/dives/11)
             mat.enableInstancing = true;
             mat.DisableKeyword("_PARALLAXMAP");
             mat.SetTexture("_ParallaxMap", null);

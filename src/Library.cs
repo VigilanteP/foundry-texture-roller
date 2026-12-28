@@ -222,7 +222,35 @@ namespace TextureRoller
 
             if (library.textures.Count == 0)
                 library.errors.Add($"no textures found in {rootPath} — expected one subdirectory per category");
+            ApplyDisplayNames(library, Path.Combine(rootPath, NAMES_FILE));
             return library;
+        }
+
+        // Palette labels, separate from slugs. names.ini maps [slug] -> name =
+        // label. A texture keeps its source filename (provenance, and the slug
+        // that keys roll codes, the cache and favorites); only the label under
+        // its swatch changes. Deliberately its own file and deliberately NOT
+        // folded into any texture's sourceStamp: renaming must never re-bake,
+        // and a config.ini edit would mark a whole tab stale. Display names are
+        // not part of saves, so they stay free to change after release.
+        public const string NAMES_FILE = "names.ini";
+
+        static void ApplyDisplayNames(Library library, string namesPath)
+        {
+            Dictionary<string, Dictionary<string, string>> names = ParseIni(namesPath);
+            var bySlug = new Dictionary<string, Texture>();
+            foreach (Texture texture in library.textures) bySlug[texture.slug] = texture;
+            foreach (KeyValuePair<string, Dictionary<string, string>> section in names)
+            {
+                if (section.Key.Length == 0) continue;
+                if (!bySlug.TryGetValue(section.Key, out Texture texture))
+                {
+                    library.warnings.Add($"{NAMES_FILE}: [{section.Key}] matches no texture; ignored");
+                    continue;
+                }
+                if (section.Value.TryGetValue("name", out string label) && label.Trim().Length > 0)
+                    texture.displayName = label.Trim();
+            }
         }
 
         // Everything a category scan shares across both dialect builders: the

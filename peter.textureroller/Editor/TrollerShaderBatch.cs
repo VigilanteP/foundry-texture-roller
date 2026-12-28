@@ -66,6 +66,11 @@ public static class TrollerShaderBatch
         conv.SetTexture("_ParallaxMap", dummy);
         conv.SetTexture("_EmissionMap", dummy);
         conv.SetColor("_EmissionColor", Color.black);
+        // Must be on: Unity strips INSTANCING_ON variants from a bundle when
+        // no material in it uses instancing, and the runtime cannot tell:
+        // enableInstancing on a clone then silently draws one block per call.
+        // Bundles before 2026-12-27 had zero instanced variants.
+        conv.enableInstancing = true;
         EditorUtility.SetDirty(conv);
 
         AssetDatabase.SaveAssets();

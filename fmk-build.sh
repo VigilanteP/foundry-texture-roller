@@ -20,6 +20,9 @@ if ! grep -q "TROLLER-BATCH\] SUCCESS" "$LOG"; then
     grep -E "\[TROLLER|error CS|Exception|FAILED" "$LOG" | grep -v Licensing | tail -20
     exit 1
 fi
+# instanced variants or nothing: Unity strips them silently
+"$HOME/.pyenv/versions/home/bin/python" "$REPO/tools/check_bundle.py" \
+    "$STAGING/peter.textureroller/peter.textureroller_bundle"
 cp "$STAGING/peter.textureroller/peter.textureroller_bundle" \
    "$STAGING/peter.textureroller/peter.textureroller_bundle.abdb" \
    "$STAGING/peter.textureroller/peter.textureroller_bundle.manifest" "$DEPLOY/"

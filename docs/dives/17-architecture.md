@@ -8,8 +8,9 @@ The whole machine in one pass. Read with the file tree open; every section names
 boot:    StreamingPatch → Boot.Register → [assemblies, donor, WriteGuard roots]
                         → Library.Scan → TextureCache.Process → Materials.RegisterLibrary
                         → Mod.Instance = new Mod(codes)          ← the commit point
-runtime: setColor tap → RollCodes.TryDecode → gates → stand-in GameObject (Roller)
-         stream in/out → VisualTracker bookkeeping → stand-in lifecycle
+runtime: setColor tap → RollCodes.TryDecode → gates (Roller) → batch (RollBatcher)
+         stream in/out → VisualTracker bookkeeping → added to / removed from batches
+         every frame: RollBatcher.Draw (GameRoot.LateUpdate)
          UI: PaletteUI (frame takeover) / BrushPreview (roller head) / MaterialPicker (X = copy)
 ```
 
@@ -17,9 +18,9 @@ Two statics rule everything: `Mod.Instance` (the ONE mutable static; null = mod 
 
 ## Boot (Boot.cs, Mod.cs)
 
-Trigger: a prefix on `TextureStreamingProcessor.OnAddedToManager` — self-ordering, immediately before the game's streaming gather (dive 10). Sequence: `EnsureNumericsVectors` (assembly insurance, dive 11) → `AssetManager.initialize` + `GatherDonor` (the bundle's convergence-shader donor; missing donor = loud fail, register nothing) → `WriteGuard.DeclareRoot` × 3 (before anything writes) → `RegisterLibrary` → publish `Mod.Instance` → `MaterialPickerBadge.Register`. Every Harmony patch is a null-guarded one-line trampoline through `Instance` with try/catch + `LogOnce` — the mod is inert before boot, after a failed boot, and around any thrown exception.
+Trigger: a prefix on `TextureStreamingProcessor.OnAddedToManager` — self-ordering, immediately before the game's streaming gather (dive 10). Sequence: `EnsureNumericsVectors` (assembly insurance, dive 11) → `AssetManager.initialize` + `GatherDonor` (the bundle's convergence-shader donor; missing donor = loud fail, register nothing) → `WriteGuard.DeclareRoot` × 3 (before anything writes) → `RegisterLibrary` → publish `Mod.Instance` → `MaterialPickerBadge`, `CameraFix`, `FloodFill`, each installed on its own so one failing leaves the rest working. Every Harmony patch is a null-guarded one-line trampoline through `Instance` with try/catch + `LogOnce` — the mod is inert before boot, after a failed boot, and around any thrown exception.
 
-World lifecycle: `GameRoot.Awake` (postfix) and `OnDestroy` (prefix) both call `ResetWorldState` — stand-ins destroyed, tracker cleared, shape map invalidated, palette torn down — so no world-scoped state survives into the next world even across a crashed teardown. Codes/preview/picker are process-lifetime by design.
+World lifecycle: `GameRoot.Awake` (postfix) and `OnDestroy` (prefix) both call `ResetWorldState` — batches destroyed, tracker cleared, shape map invalidated, palette torn down — so no world-scoped state survives into the next world even across a crashed teardown. Codes/preview/picker are process-lifetime by design.
 
 ## The library pipeline (Library.cs → TextureCache.cs → Materials.cs)
 
@@ -33,11 +34,15 @@ World lifecycle: `GameRoot.Awake` (postfix) and `OnDestroy` (prefix) both call `
 
 The codec is pure band math: 12-bit index ↔ murk-band color (R=40+hi4, G=32+mid4, B=16+lo4 — near-identical dark browns nobody picks by hand). `TryDecode` = band check (`MURK_BAND.Contains`, integer BoundsInt with exclusive max) then registry membership — a hand-picked band color with no entry paints normally. `RollCodeRegistry` persists slug=HEX lines in `Library~/roll-codes.txt`: codes are **assigned** (next free), never derived from names — collisions impossible, renames survive by editing the line. Out-of-band or duplicate hand-edits warn and skip rather than mangle. Entries carry palette metadata (display, category, scan order) and the lazy `MaskedMat` clone (dive 14).
 
-## The roll path (Roller.cs, VisualTracker.cs, Shapes.cs, Meshes.cs)
+## The roll path (Roller.cs, RollBatcher.cs, GoRoller.cs, VisualTracker.cs, Shapes.cs, Meshes.cs)
 
-`BuildableObjectProxy.setColor` is the one seam every painted color flows through. `OnSetColor`: decode → record color by position key → **identifier gate** (StreamIn-recorded BOT identifiers: known non-decor never rolls; neons swallow texture codes entirely) → **shape gate** (`Shapes.TryGet`: no prepared mesh = normal paint, never geometry lies) → stand-in management: create/update a `troller_roll` GameObject at the SMI matrix position, per-submesh materials (plain vs masked; array length must equal submesh count) + MPBs (atlas/mask/spec truth per part), disable the vanilla SMI, return false to swallow the tint. Any non-code color destroys the stand-in and re-enables vanilla. Roll logging is rate-limited (5s windows) against bulk paints.
+`BuildableObjectProxy.setColor` is the one seam every painted color flows through. `OnSetColor`: decode → record color by position key → **identifier gate** (StreamIn-recorded BOT identifiers: known non-decor never rolls; neons swallow texture codes entirely) → **shape gate** (`Shapes.TryGet`: no prepared mesh = normal paint, never geometry lies) → `RollBatcher.Set` at the SMI matrix position, disable the vanilla SMI, return false to swallow the tint. Any non-code color removes the block from its batch and re-enables vanilla. Roll logging is rate-limited (5s windows) against bulk paints.
 
 `VisualTracker` is the join: position quantized to the half-meter lattice (`KeyFor`) is the shared key between setColor's matrix and StreamIn's placement event — float disagreement meets at identical keys. It maps entity→key, key→identifier, key→color (the client has no entity-color getter; the tap sees everything — the picker's data source). StreamOut forgets and destroys (fires on visibility loss AND demolition — no ghost meshes; stream-in recreates from the persisted color).
+
+`RollBatcher` draws them. One batch = shape + texture + 32 m cube, with a material per submesh (plain or masked) and one MPB per composite part (atlas/mask/spec truth) shared by every block in it. A batch that changed recently is drawn with `Graphics.RenderMeshInstanced`; after 1.5 quiet seconds it is merged into one static mesh. Costs and traps are in the header of [RollBatcher.cs](../../src/RollBatcher.cs).
+
+`GoRoller` covers the plaque and nameplate, which have no VisualSM and never reach `setColor`; it patches `ColorManager.updateColor` and hangs a textured child on the game's own object.
 
 `Shapes` maps `visualSM → ShapeInfo` lazily from `_base_decor` templates with a prepared `meshes/<ident>.obj`; meshes parse on first roll (parsing all ~70 up front caused a first-paint hitch). Part tags resolve against the prefab (dive 14); unresolvable = dead shape. `Meshes.LoadObjMesh` builds submeshed Unity meshes, undoing UnityPy export conventions (X negation, winding).
 

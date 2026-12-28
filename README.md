@@ -3,7 +3,7 @@
 A FOUNDRY mod that turns the paint roller into a texture roller: pick a
 material from a palette in the paint tool and roll full PBR textures —
 normal-mapped, specular-correct, parallax-deep — onto decor blocks like
-paint. 257 curated textures ship prebaked; your own PNGs drop into a
+paint. 243 curated textures ship prebaked; your own PNGs drop into a
 library folder and bake in automatically.
 
 **Install**: subscribe on the [Steam Workshop](WORKSHOP-LINK), launch,

@@ -39,3 +39,12 @@ path):
 - `palette-ui.ini` — every layout number in the palette (cell sizes,
   columns, spacing). Edits apply the next time the color window opens, no
   relaunch needed.
+
+## Inside vs outside
+
+A block carries one texture on every face, so a wall one block thick shows
+the same finish inside and out. For a different interior finish (plaster
+inside, brick out), build the wall two blocks thick and roll each layer
+separately. The plasters in the Concrete & Plaster tab are matte renders
+that read as stucco outdoors, so a single-thick plaster wall still looks
+intentional from the street.

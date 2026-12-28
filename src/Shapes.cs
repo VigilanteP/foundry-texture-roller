@@ -46,6 +46,34 @@ namespace TextureRoller
             public string ident;
             public GameObject prefab;
             public Part[] parts;
+            // per part: the prefab child the part was extracted from (the tag's
+            // GO name; "" = any). The GameObject roll path hides exactly these
+            // vanilla renderers and leaves anything the mesh doesn't cover.
+            public string[] partSources;
+            MaterialPropertyBlock[] blocks;
+
+            // The vanilla atlas, mask and spec a composite part blends against
+            // (null for plain parts). Identical for every block of this shape,
+            // so one property block serves them all.
+            public MaterialPropertyBlock BlockFor(int partIndex)
+            {
+                if (blocks == null) blocks = new MaterialPropertyBlock[parts.Length];
+                Part part = parts[partIndex];
+                if (!part.composite) return null;
+                if (blocks[partIndex] == null)
+                {
+                    var block = new MaterialPropertyBlock();
+                    if (part.atlas != null) block.SetTexture("_AtlasTex", part.atlas);
+                    block.SetTexture("_TintMask", part.mask != null ? part.mask : Materials.BlackTex);
+                    // vanilla spec truth for un-painted dark zones
+                    block.SetFloat("_AtlasSpecOn", part.specMapOn ? 1f : 0f);
+                    if (part.specMap != null) block.SetTexture("_AtlasSpec", part.specMap);
+                    block.SetColor("_AtlasSpecColor", part.specColor);
+                    block.SetVector("_AtlasSpecParams", part.specParams);
+                    blocks[partIndex] = block;
+                }
+                return blocks[partIndex];
+            }
             Mesh _mesh;
             public bool dead;
             public Mesh Mesh
@@ -71,6 +99,7 @@ namespace TextureRoller
                 if (prefab == null) return null;
                 MeshRenderer[] renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
                 var resolved = new Part[tags.Count];
+                partSources = new string[tags.Count];
                 for (int i = 0; i < tags.Count; i++)
                 {
                     string tag = tags[i];
@@ -85,6 +114,7 @@ namespace TextureRoller
                         int.TryParse(tag.Substring(h + 1), out slot);
                         tag = tag.Substring(0, h);
                     }
+                    partSources[i] = tag;
                     if (mode == "paint" || Shapes.MaskDisabled(ident))
                     {
                         resolved[i] = new Part { composite = false };
@@ -113,7 +143,7 @@ namespace TextureRoller
                         atlas = source.GetTexture("_MainTex"),
                         // atlas-mode parts (near-black materials) get no
                         // mask: the runtime binds black = pure vanilla
-                        mask = mode == "mask" ? source.GetTexture("_TintMask") : null,
+                        mask = mode == "mask" ? CleanedMask(source.GetTexture("_TintMask")) : null,
                         specMapOn = specOn,
                         specMap = specOn ? source.GetTexture("_SpecGlossMap") : null,
                         specColor = source.HasProperty("_SpecColor") ? source.GetColor("_SpecColor") : Color.gray,
@@ -127,7 +157,54 @@ namespace TextureRoller
                 return resolved;
             }
         }
+        // Vanilla tint masks carry the atlas's painted wear as small black
+        // islands (scratches, chipped paint), so a composite part showed specks
+        // of vanilla through our texture: orange-edged chips on window frames.
+        // tools/clean_masks.py writes wear-free copies for the base building
+        // sets to meshes/masks/<texture name>.png; when one exists it replaces
+        // the vanilla mask. Loaded once per texture, compressed, CPU copy freed.
+        // The shader samples the mask at LOD 0 only, so no mip chain.
+        static readonly Dictionary<string, Texture> cleanedMasks = new Dictionary<string, Texture>();
+
+        static Texture CleanedMask(Texture vanilla)
+        {
+            if (vanilla == null) return null;
+            Texture cached;
+            if (cleanedMasks.TryGetValue(vanilla.name, out cached)) return cached ?? vanilla;
+            Texture result = null;
+            string path = Path.Combine(Meshes.MESH_DIR, "masks", vanilla.name + ".png");
+            if (File.Exists(path))
+            {
+                var tex = new Texture2D(2, 2, TextureFormat.RGB24, false, true);
+                if (tex.LoadImage(File.ReadAllBytes(path)))
+                {
+                    tex.name = vanilla.name + " (cleaned)";
+                    // CLAMP, not the vanilla repeat: the shader's one-texel
+                    // erosion samples past a UV island edge, and a face mapped
+                    // to the atlas's top row (the window edge piece's seam
+                    // face, v = 0.9999) wrapped to the bottom row, which is
+                    // black, showing a line of raw atlas down the seam. No
+                    // mask-mode mesh uses UVs outside 0..1, so nothing relies
+                    // on wrapping.
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    tex.filterMode = vanilla.filterMode;
+                    tex.Compress(true);
+                    tex.Apply(false, true);
+                    result = tex;
+                    Debug.Log("[TextureRoller] using cleaned tint mask for " + vanilla.name);
+                }
+                else Debug.LogWarning("[TextureRoller] could not read cleaned mask " + path);
+            }
+            cleanedMasks[vanilla.name] = result;
+            return result ?? vanilla;
+        }
+
         Dictionary<VisualSM, ShapeInfo> map;
+        // Rollable shapes the game renders as ordinary GameObjects: a template
+        // only gets a VisualSM when its materials support FOUNDRY's instanced
+        // shader (VisualSMProcessor), so e.g. the office wall plaque never has
+        // one and never reaches the proxy setColor path. GoRoller serves these.
+        Dictionary<string, ShapeInfo> goMap;
 
         public bool TryGet(VisualSM visual, out ShapeInfo shape)
         {
@@ -135,12 +212,20 @@ namespace TextureRoller
             return map.TryGetValue(visual, out shape);
         }
 
-        public void Invalidate() => map = null;
+        public bool TryGetGoShape(string ident, out ShapeInfo shape)
+        {
+            Ensure();
+            shape = null;
+            return ident != null && goMap.TryGetValue(ident, out shape);
+        }
+
+        public void Invalidate() { map = null; goMap = null; }
 
         void Ensure()
         {
             if (map != null) return;
             map = new Dictionary<VisualSM, ShapeInfo>();
+            goMap = new Dictionary<string, ShapeInfo>();
             foreach (KeyValuePair<ulong, BuildableObjectTemplate> kv in ItemTemplateManager.getAllBuildableObjectTemplates())
             {
                 BuildableObjectTemplate bot = kv.Value;
@@ -175,6 +260,13 @@ namespace TextureRoller
                 BuildableObjectTemplate bot = kv.Value;
                 if (bot == null || bot.identifier == null || !IsRollableShape(bot.identifier)) continue;
                 if (bot.visualSM != null && map.ContainsKey(bot.visualSM)) continue;
+                string goPath = Path.Combine(Meshes.MESH_DIR, bot.identifier + ".obj");
+                if (bot.visualSM == null && bot.prefabOnDisk != null && File.Exists(goPath))
+                {
+                    goMap[bot.identifier] = new ShapeInfo { path = goPath, ident = bot.identifier, prefab = bot.prefabOnDisk };
+                    Debug.Log("[TextureRoller] rollable as GameObject (no visualSM): " + bot.identifier);
+                    continue;
+                }
                 string reason = bot.visualSM == null ? "null visualSM"
                     : !File.Exists(Path.Combine(Meshes.MESH_DIR, bot.identifier + ".obj")) ? "no mesh file"
                     : "not mapped (unexpected)";
